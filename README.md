@@ -2,9 +2,9 @@
 
 [![VHDL CI](https://github.com/sudo-LuSer/Game-Of-Life-FPGA/actions/workflows/vhdl-ci.yml/badge.svg?branch=main)](https://github.com/sudo-LuSer/Game-Of-Life-FPGA/actions/workflows/vhdl-ci.yml)
 
-A VHDL implementation of Conway's Game of Life featuring a 320 × 240 logical grid, generation buffering, interactive cell editing, and VGA output.
+A VHDL implementation of Conway's Game of Life for FPGA, featuring a 320 × 240 logical grid, generation buffering, interactive cell editing, and VGA output.
 
-The design is organized around a synchronous memory datapath controlled by a finite-state machine. It separates the generation being read from the generation being updated, so every cell in a generation is evaluated against the same previous-generation state.
+The design uses a synchronous memory datapath controlled by a finite-state machine (FSM). It separates the generation being read from the generation being updated, ensuring that every cell is evaluated against the same previous-generation state.
 
 ## Features
 
@@ -12,7 +12,7 @@ The design is organized around a synchronous memory datapath controlled by a fin
 - **320 × 240 logical grid:** one bit per cell in the simulation memory.
 - **Generation buffering:** a working grid and a reference copy keep neighbour reads independent from cell updates.
 - **Neighbour counting:** sequential scan of the eight surrounding positions; positions outside the grid are ignored (fixed boundaries, no wrap-around).
-- **VGA output:** 640 × 480 VGA timing with a 12-bit RGB output. The top-level design is configured for a 100 MHz input clock and a 25 MHz pixel clock.
+- **VGA output:** 640 × 480 active video with a 12-bit RGB output. The top-level design uses a 100 MHz system clock and a 25 MHz pixel clock.
 - **Interactive editing:** directional buttons move a cursor; the center button toggles the selected cell. Switch `sw(0)` selects edit mode.
 - **Pseudo-random initialization:** a 17-bit LFSR initializes the grid, with an approximate initial live-cell probability of 1/16.
 - **Generation pacing:** the update controller requests a new generation at 2 Hz by default.
@@ -51,41 +51,43 @@ A generation follows this sequence:
 
 The explicit read, evaluate, and write stages are important: the reference grid must remain unchanged during a generation, and the working RAM must not capture a stale, previous-cycle result.
 
+The VGA framebuffer write coordinates are delayed to match the registered output of the working-grid RAM. This keeps each pixel value associated with the logical cell from which it was read.
+
 ## Repository layout
 
 ```text
 .
-├── README.md
 ├── .github/
-│   └── dependabot.yml
+│   ├── dependabot.yml
+│   └── workflows/
+│       └── vhdl-ci.yml
 ├── Sources/
-│   ├── affichage_vga.vhd          # Top-level design and module integration
-│   ├── FSM.vhd                    # Main control FSM
-│   ├── Ram.vhd                    # Working grid RAM
-│   ├── RAM_copy.vhd               # Previous-generation reference RAM
-│   ├── neighbor_count.vhd         # Eight-neighbour scan
-│   ├── verif_cellule.vhd          # Registered Conway rule evaluation
-│   ├── compteur_game.vhd          # Logical-grid traversal
-│   ├── Copy.vhd                   # Generation-copy address/control logic
-│   ├── address_counter.vhd        # VGA framebuffer write address generator
-│   ├── VGA_bitmap_320x240.vhd     # VGA timing and framebuffer
-│   ├── conversion_bit_pixel.vhd   # Cell state to RGB conversion
-│   ├── LFSR.vhd                   # 17-bit pseudo-random generator
-│   ├── lfsr_init.vhd              # Random grid initialization control
-│   ├── compteur_Seed.vhd          # LFSR seed counter
-│   ├── Gest_Freq.vhd              # Generation update-rate control
-│   ├── game_edit.vhd              # Interactive grid editor
-│   └── Reg_Button.vhd             # Button rising-edge pulse
+│   ├── affichage_vga.vhd
+│   ├── FSM.vhd
+│   ├── Ram.vhd
+│   ├── RAM_copy.vhd
+│   ├── neighbor_count.vhd
+│   ├── verif_cellule.vhd
+│   ├── compteur_game.vhd
+│   ├── Copy.vhd
+│   ├── address_counter.vhd
+│   ├── vga_bitmap_320x240.vhd
+│   ├── conversion_bit_pixel.vhd
+│   ├── LFSR.vhd
+│   ├── lfsr_init.vhd
+│   ├── compteur_Seed.vhd
+│   ├── Gest_Freq.vhd
+│   ├── game_edit.vhd
+│   └── Reg_Button.vhd
 └── Simulation_Src/
     ├── tb_LFSR.vhd
     ├── tb_cell.vhd
-    ├── tb_verif_cellule.vhd       # Self-checking Conway rule test
-    ├── tb_game_edit.vhd           # Cursor bounds and cell-toggle test
-    ├── tb_neighbor_count.vhd      # Synchronous RAM neighbour-count verification
-    └── tb_top_level.vhd           # Full initialization-to-VGA integration test
     ├── tb_cmptr_addr.vhd
     ├── tb_fsm.vhd
-    └── tb_top_level.vhd
+    ├── tb_game_edit.vhd
+    ├── tb_neighbor_count.vhd
+    ├── tb_top_level.vhd
+    └── tb_verif_cellule.vhd
 ```
 
 ## Hardware interface
@@ -105,28 +107,34 @@ The top-level entity exposes the following interfaces:
 
 The RTL repository does not currently include a board-specific constraints file (`*.xdc`) or a Vivado project file. Clock, button, switch, LED, and VGA pin assignments must therefore be supplied for the target FPGA board.
 
-## Build and simulation
+## Build and verification
 
-The source files are provided as VHDL rather than as a preconfigured FPGA project.
+The repository provides VHDL sources and a GHDL-based continuous-integration workflow. It does not include a preconfigured Vivado project.
 
 ### Vivado project setup
 
 1. Create an RTL project for the target FPGA device.
 2. Add the VHDL files in `Sources/` as design sources.
 3. Set `affichage_vga` as the top-level module.
-4. Add the appropriate board-specific `*.xdc` constraints, including the 100 MHz clock and VGA interface.
+4. Add board-specific `*.xdc` constraints, including the 100 MHz clock and VGA interface.
 5. Add the desired testbench from `Simulation_Src/` as a simulation source and select its corresponding testbench entity.
 6. Run behavioral simulation before synthesis and implementation.
 
-### Focused functional test
+### Automated functional tests
 
-The `tb_top_level.vhd` testbench instantiates the actual `affichage_vga` top level with a deterministic LFSR seed. It independently computes the expected first-generation population, waits for initialization, the full grid update and VGA framebuffer transfer, then counts white samples over a complete VGA frame and compares them with the reference result. The dedicated `tb_neighbor_count.vhd` is a self-checking verification environment for the critical neighbour scanner. It tests all eight offsets independently, every count from zero to eight, synchronous RAM read latency, the four corners, four edges, fixed (non-toroidal) boundaries, invalid centre coordinates, the one-cycle completion pulse, and CE-abort recovery. The `tb_verif_cellule.vhd` testbench checks all nine possible neighbour counts for both a dead and a live cell:
+The workflow in `.github/workflows/vhdl-ci.yml` runs the self-checking testbenches on pushes and pull requests using GHDL.
 
-- A dead cell becomes alive with exactly three live neighbours.
-- A live cell remains alive with two or three live neighbours.
-- All other cases result in a dead cell.
+| Testbench | Verification scope |
+|---|---|
+| `tb_verif_cellule.vhd` | All nine neighbour counts for both a dead and a live cell (18 rule checks). |
+| `tb_game_edit.vhd` | Cursor limits and cell-toggle behavior. |
+| `tb_neighbor_count.vhd` | All eight neighbour offsets, counts 0–8, synchronous RAM latency, corners, edges, finite boundaries, invalid coordinates, completion, and abort/restart behavior (31 scenarios). |
+| `tb_cell.vhd` | Dead/live cell-to-RGB conversion. |
+| `tb_top_level.vhd` | End-to-end initialization, generation copy, one complete Conway update, framebuffer transfer, and pixel-accurate VGA output verification. |
 
-The conversion testbench `tb_cell.vhd` checks the dead/live RGB mapping. The top-level testbench currently provides clock and reset stimulus; it is a simulation scaffold rather than a complete end-to-end assertion-based verification environment.
+The top-level test instantiates the actual `affichage_vga` design and uses a deterministic LFSR seed (19). It constructs an independent reference grid and calculates the next generation using Conway's rules with finite boundaries. It then identifies the active raster origin from the exported VGA synchronization signals and compares **all 307,200 active VGA pixels** against the reference grid. Each logical cell is expected to occupy a 2 × 2 block of physical pixels. The reference generation contains 3,840 live logical cells for this seed.
+
+The pixel comparison checks the spatial position of every cell, not merely the total number of live pixels. Any discrepancy reports the physical pixel coordinate, logical cell coordinate, and expected/observed RGB values.
 
 ## Design assumptions and limitations
 
@@ -134,7 +142,7 @@ The conversion testbench `tb_cell.vhd` checks the dead/live RGB mapping. The top
 - The LFSR provides pseudo-random initialization; it is not a cryptographic random source.
 - `Reg_Button` produces a rising-edge pulse. It is not a mechanical-switch debounce circuit.
 - The VGA controller expects an input clock compatible with its configured pixel-clock divider. The top-level instance uses 100 MHz.
-- Board-level pin mapping and timing closure must be validated for the selected FPGA and display hardware.
+- Board-level pin mapping, synthesis, timing closure, and physical display behavior must be validated for the selected FPGA and display hardware. No board-specific constraints or implementation results are provided in this repository.
 
 ## License
 
