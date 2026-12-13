@@ -290,7 +290,7 @@ begin
 
         run_case("Restart after CE abort", 10, 10, 8, 27);
 
-        report "tb_neighbor_count: all 26 self-checking scenarios passed."
+        report "tb_neighbor_count: all 31 self-checking scenarios passed."
             severity note;
         wait;
     end process;

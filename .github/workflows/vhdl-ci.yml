@@ -94,7 +94,7 @@ jobs:
             ghdl -e --std=08 "${testbench}"
             ghdl -r --std=08 "${testbench}" \
               --assert-level=error \
-              --stop-time=1us
+              --stop-time=20us
             echo "::endgroup::"
           }
 
