@@ -181,6 +181,7 @@ begin
         variable offset_matches : natural := 0;
         variable best_matches : natural := 0;
         variable first_active_y : natural := 0;
+        variable mismatch_pixels : natural := 0;
     begin
 
         assert EXPECTED_LIVE_CELLS = 3840
@@ -339,17 +340,21 @@ begin
                     expected_color := x"000";
                 end if;
 
-                assert calibration_samples(best_y + physical_y, best_x + physical_x) =
-                       expected_color
-                    report "VGA pixel mismatch at physical (" &
-                           integer'image(physical_x) & "," &
-                           integer'image(physical_y) & "), logical cell (" &
-                           integer'image(logical_x) & "," &
-                           integer'image(logical_y) & "), expected RGB=" &
-                           to_hstring(expected_color) & ", observed RGB=" &
-                           to_hstring(calibration_samples(best_y + physical_y,
-                                                          best_x + physical_x)) & "."
-                    severity failure;
+                if calibration_samples(best_y + physical_y, best_x + physical_x) /=
+                   expected_color then
+                    if mismatch_pixels < 20 then
+                        report "VGA pixel mismatch at physical (" &
+                               integer'image(physical_x) & "," &
+                               integer'image(physical_y) & "), logical cell (" &
+                               integer'image(logical_x) & "," &
+                               integer'image(logical_y) & "), expected RGB=" &
+                               to_hstring(expected_color) & ", observed RGB=" &
+                               to_hstring(calibration_samples(best_y + physical_y,
+                                                              best_x + physical_x)) & "."
+                            severity note;
+                    end if;
+                    mismatch_pixels := mismatch_pixels + 1;
+                end if;
 
                 if calibration_samples(best_y + physical_y, best_x + physical_x) = x"FFF" then
                     white_pixels := white_pixels + 1;
@@ -384,15 +389,19 @@ begin
                     expected_color := x"000";
                 end if;
 
-                assert VGA_color = expected_color
-                    report "VGA pixel mismatch at physical (" &
-                           integer'image(physical_x) & "," &
-                           integer'image(physical_y) & "), logical cell (" &
-                           integer'image(logical_x) & "," &
-                           integer'image(logical_y) & "), expected RGB=" &
-                           to_hstring(expected_color) & ", observed RGB=" &
-                           to_hstring(VGA_color) & "."
-                    severity failure;
+                if VGA_color /= expected_color then
+                    if mismatch_pixels < 20 then
+                        report "VGA pixel mismatch at physical (" &
+                               integer'image(physical_x) & "," &
+                               integer'image(physical_y) & "), logical cell (" &
+                               integer'image(logical_x) & "," &
+                               integer'image(logical_y) & "), expected RGB=" &
+                               to_hstring(expected_color) & ", observed RGB=" &
+                               to_hstring(VGA_color) & "."
+                            severity note;
+                    end if;
+                    mismatch_pixels := mismatch_pixels + 1;
+                end if;
 
                 if VGA_color = x"FFF" then
                     white_pixels := white_pixels + 1;
@@ -407,6 +416,12 @@ begin
                 end if;
             end loop;
         end loop;
+
+        assert mismatch_pixels = 0
+            report "Pixel-level VGA comparison found " &
+                   integer'image(mismatch_pixels) &
+                   " mismatches. First mismatches are listed above."
+            severity failure;
 
         assert checked_pixels = 640 * 480
             report "The test did not inspect all active VGA pixels."
