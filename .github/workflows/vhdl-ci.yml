@@ -99,4 +99,5 @@ jobs:
 
           run_test tb_verif_cellule
           run_test tb_game_edit
+          run_test tb_neighbor_count
           run_test tb_conversion_bit_pixel_simple

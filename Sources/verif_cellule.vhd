@@ -1,3 +1,25 @@
+----------------------------------------------------------------------------------
+-- Company:
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
+--
+-- Create Date: 11/15/2025 06:04:52 PM
+-- Design Name:
+-- Module Name: verif_cellule - Behavioral
+-- Project Name:
+-- Target Devices:
+-- Tool Versions:
+-- Description: Synchronous Conway cell-state update logic.
+--
+-- Dependencies:
+--
+-- Revision:
+-- Revision 0.02 - Registered Conway rule evaluation
+-- Additional Comments:
+--   Vivado-generated header and engineer attribution retained.
+----------------------------------------------------------------------------------
+
+-- Uncomment the following library declaration if using
+-- arithmetic functions with Signed or Unsigned values
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;

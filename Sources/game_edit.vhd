@@ -1,3 +1,25 @@
+----------------------------------------------------------------------------------
+-- Company:
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
+--
+-- Create Date: 11/21/2025 02:13:31 PM
+-- Design Name:
+-- Module Name: game_edit - Behavioral
+-- Project Name:
+-- Target Devices:
+-- Tool Versions:
+-- Description: Interactive grid cursor and cell editor.
+--
+-- Dependencies:
+--
+-- Revision:
+-- Revision 0.02 - Synchronous cursor and bounded coordinates
+-- Additional Comments:
+--   Vivado-generated header and engineer attribution retained.
+----------------------------------------------------------------------------------
+
+-- Uncomment the following library declaration if using
+-- arithmetic functions with Signed or Unsigned values
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;

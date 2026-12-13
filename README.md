@@ -81,6 +81,7 @@ The explicit read, evaluate, and write stages are important: the reference grid 
     ├── tb_cell.vhd
     ├── tb_verif_cellule.vhd       # Self-checking Conway rule test
     ├── tb_game_edit.vhd           # Cursor bounds and cell-toggle test
+    ├── tb_neighbor_count.vhd      # Synchronous RAM neighbour-count verification
     ├── tb_cmptr_addr.vhd
     ├── tb_fsm.vhd
     └── tb_top_level.vhd
@@ -118,7 +119,7 @@ The source files are provided as VHDL rather than as a preconfigured FPGA projec
 
 ### Focused functional test
 
-The self-checking testbench `tb_verif_cellule.vhd` checks all nine possible neighbour counts for both a dead and a live cell:
+The dedicated `tb_neighbor_count.vhd` is a self-checking verification environment for the critical neighbour scanner. It tests all eight offsets independently, every count from zero to eight, synchronous RAM read latency, the four corners, four edges, fixed (non-toroidal) boundaries, invalid centre coordinates, the one-cycle completion pulse, and CE-abort recovery. The `tb_verif_cellule.vhd` testbench checks all nine possible neighbour counts for both a dead and a live cell:
 
 - A dead cell becomes alive with exactly three live neighbours.
 - A live cell remains alive with two or three live neighbours.

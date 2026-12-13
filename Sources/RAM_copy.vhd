@@ -1,3 +1,23 @@
+----------------------------------------------------------------------------------
+-- Company:
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
+--
+-- Create Date: 11/19/2025 08:17:42 AM
+-- Design Name:
+-- Module Name: RAM_copy - Behavioral
+-- Project Name:
+-- Target Devices:
+-- Tool Versions:
+-- Description: Previous-generation reference memory.
+--
+-- Dependencies:
+--
+-- Revision:
+-- Revision 0.02 - Add guarded 320x240 addressing
+-- Additional Comments:
+--   Vivado-generated header and engineer attribution retained.
+----------------------------------------------------------------------------------
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;

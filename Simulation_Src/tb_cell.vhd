@@ -1,3 +1,9 @@
+----------------------------------------------------------------------------------
+-- Company:
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
+-- Description: Self-checking testbench for cell-to-pixel conversion.
+----------------------------------------------------------------------------------
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 

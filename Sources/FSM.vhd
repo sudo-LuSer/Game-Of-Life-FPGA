@@ -1,3 +1,19 @@
+----------------------------------------------------------------------------------
+-- Company:
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
+--
+-- Design Name: Conway's Game of Life
+-- Module Name: FSM - Behavioral
+-- Project Name: Game-Of-Life-FPGA
+-- Description: Main controller for grid initialization, generation update,
+--              VGA display and interactive editing.
+--
+-- Revision:
+-- Revision 0.02 - Separate cell evaluation and write-back phases
+-- Additional Comments:
+--   Engineer attribution retained in the RTL source.
+----------------------------------------------------------------------------------
+
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
