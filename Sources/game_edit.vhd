@@ -20,13 +20,11 @@ end game_edit;
 
 architecture Behavioral of game_edit is
 
-    type state is (INIT, DEPLACEMENT, WAIT_STATE, EDIT_CELL);
+    type state_type is (INIT, DEPLACEMENT, WAIT_STATE, EDIT_CELL);
+    signal state_reg : state_type := INIT;
 
-    signal etat_prst, etat_futur : state;
-    signal s_x : unsigned(8 downto 0);
-    signal s_y : unsigned(7 downto 0);
-    signal mem_x : unsigned(8 downto 0) := (others => '0');
-    signal mem_y : unsigned(7 downto 0) := (others => '0');
+    signal cursor_x : unsigned(8 downto 0) := (others => '0');
+    signal cursor_y : unsigned(7 downto 0) := (others => '0');
 
     constant GRID_WIDTH  : natural := 320;
     constant GRID_HEIGHT : natural := 240;
@@ -35,90 +33,68 @@ architecture Behavioral of game_edit is
 
 begin
 
-    x <= std_logic_vector(s_x);
-    y <= std_logic_vector(s_y);
+    x <= std_logic_vector(cursor_x);
+    y <= std_logic_vector(cursor_y);
+
+    -- The selected cell is written for exactly the EDIT_CELL cycle.
+    gest_RW_RAM <= '1' when state_reg = EDIT_CELL else '0';
+    color_out <= not color_in when state_reg = EDIT_CELL else color_in;
 
     process(clk)
     begin
         if rising_edge(clk) then
             if rst = '1' then
-                etat_prst <= INIT;
+                state_reg <= INIT;
+                cursor_x <= (others => '0');
+                cursor_y <= (others => '0');
+            elsif gest_edit = '0' then
+                state_reg <= INIT;
             else
-                etat_prst <= etat_futur;
+                case state_reg is
+                    when INIT =>
+                        state_reg <= DEPLACEMENT;
+
+                    when DEPLACEMENT =>
+                        if b_center = '1' then
+                            state_reg <= WAIT_STATE;
+                        else
+                            if b_right = '1' then
+                                if cursor_x = LAST_X then
+                                    cursor_x <= (others => '0');
+                                else
+                                    cursor_x <= cursor_x + 1;
+                                end if;
+                            elsif b_left = '1' then
+                                if cursor_x = 0 then
+                                    cursor_x <= LAST_X;
+                                else
+                                    cursor_x <= cursor_x - 1;
+                                end if;
+                            end if;
+
+                            if b_up = '1' then
+                                if cursor_y = 0 then
+                                    cursor_y <= LAST_Y;
+                                else
+                                    cursor_y <= cursor_y - 1;
+                                end if;
+                            elsif b_down = '1' then
+                                if cursor_y = LAST_Y then
+                                    cursor_y <= (others => '0');
+                                else
+                                    cursor_y <= cursor_y + 1;
+                                end if;
+                            end if;
+                        end if;
+
+                    when WAIT_STATE =>
+                        state_reg <= EDIT_CELL;
+
+                    when EDIT_CELL =>
+                        state_reg <= DEPLACEMENT;
+                end case;
             end if;
         end if;
-    end process;
-
-    gestion_etat : process(etat_prst, b_right, b_left, b_up, b_down, b_center,
-                           gest_edit, color_in, mem_x, mem_y, s_x, s_y)
-    begin
-        -- Retain the current cursor position unless a movement is requested.
-        etat_futur <= etat_prst;
-        color_out <= color_in;
-        gest_RW_RAM <= '0';
-        s_x <= mem_x;
-        s_y <= mem_y;
-
-        case etat_prst is
-            when INIT =>
-                if gest_edit = '1' then
-                    etat_futur <= DEPLACEMENT;
-                end if;
-
-            when DEPLACEMENT =>
-                s_x <= s_x;
-                s_y <= s_y;
-
-                if b_center = '1' then
-                    etat_futur <= WAIT_STATE;
-                elsif gest_edit = '0' then
-                    etat_futur <= INIT;
-                    mem_x <= s_x;
-                    mem_y <= s_y;
-                end if;
-
-                if b_right = '1' then
-                    if s_x < LAST_X then
-                        s_x <= s_x + 1;
-                    else
-                        s_x <= (others => '0');
-                    end if;
-                elsif b_left = '1' then
-                    if s_x > 0 then
-                        s_x <= s_x - 1;
-                    else
-                        s_x <= LAST_X;
-                    end if;
-                end if;
-
-                if b_up = '1' then
-                    if s_y > 0 then
-                        s_y <= s_y - 1;
-                    else
-                        s_y <= LAST_Y;
-                    end if;
-                elsif b_down = '1' then
-                    if s_y < LAST_Y then
-                        s_y <= s_y + 1;
-                    else
-                        s_y <= (others => '0');
-                    end if;
-                end if;
-
-            when WAIT_STATE =>
-                gest_RW_RAM <= '1';
-                etat_futur <= EDIT_CELL;
-
-            when EDIT_CELL =>
-                color_out <= not color_in;
-                if gest_edit = '0' then
-                    etat_futur <= INIT;
-                    mem_x <= s_x;
-                    mem_y <= s_y;
-                else
-                    etat_futur <= DEPLACEMENT;
-                end if;
-        end case;
     end process;
 
 end Behavioral;

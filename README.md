@@ -78,6 +78,7 @@ The explicit read, evaluate, and write stages are important: the reference grid 
     ├── tb_LFSR.vhd
     ├── tb_cell.vhd
     ├── tb_verif_cellule.vhd       # Self-checking Conway rule test
+    ├── tb_game_edit.vhd           # Cursor bounds and cell-toggle test
     ├── tb_cmptr_addr.vhd
     ├── tb_fsm.vhd
     └── tb_top_level.vhd
