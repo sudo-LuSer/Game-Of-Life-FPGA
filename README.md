@@ -1,5 +1,7 @@
 # Conway's Game of Life on FPGA
 
+[![VHDL CI](https://github.com/sudo-LuSer/Game-Of-Life-FPGA/actions/workflows/vhdl-ci.yml/badge.svg?branch=main)](https://github.com/sudo-LuSer/Game-Of-Life-FPGA/actions/workflows/vhdl-ci.yml)
+
 A VHDL implementation of Conway's Game of Life featuring a 320 × 240 logical grid, generation buffering, interactive cell editing, and VGA output.
 
 The design is organized around a synchronous memory datapath controlled by a finite-state machine. It separates the generation being read from the generation being updated, so every cell in a generation is evaluated against the same previous-generation state.
