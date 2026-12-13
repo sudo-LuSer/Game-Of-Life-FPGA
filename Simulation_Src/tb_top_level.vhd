@@ -13,14 +13,14 @@
 --   1. Use a deterministic non-zero LFSR seed.
 --   2. Build an independent reference grid and compute one Conway generation.
 --   3. Observe the actual top-level FSM through its existing LED debug outputs.
---   4. Count white pixels over one complete VGA frame and compare against the
---      reference population (2x horizontal, 2x vertical, 4 system clocks/pixel).
+--   4. Reconstruct VGA raster coordinates from HS/VS and compare every active
+--      physical pixel against the independently calculated reference grid.
 --
 -- Dependencies: all RTL modules instantiated by affichage_vga
 -- Tool: GHDL / Vivado Simulator, VHDL-2008
 --
 -- Revision:
--- Revision 1.00 - Full top-level self-checking integration test
+-- Revision 1.01 - Pixel-by-pixel end-to-end VGA verification
 ----------------------------------------------------------------------------------
 
 library IEEE;
@@ -34,23 +34,26 @@ end tb_top_level;
 architecture test of tb_top_level is
 
     constant CLK_PERIOD : time := 10 ns;
-    constant CLK_FREQ_HZ : natural := 100_000_000;
     constant TEST_SEED : natural := 19;
 
     constant GRID_WIDTH  : natural := 320;
     constant GRID_HEIGHT : natural := 240;
     constant GRID_SIZE   : natural := GRID_WIDTH * GRID_HEIGHT;
 
-    -- 640x480 active video is generated from a 320x240 framebuffer.
-    -- Each logical cell therefore contributes 2x2 VGA pixels, each held
-    -- for four 100-MHz system clocks.
-    constant FRAME_CLOCKS : natural := 4 * 800 * 525;
-    constant SYSTEM_CLOCKS_PER_CELL : natural := 16;
+    -- VGA timing in Sources/vga_bitmap_320x240.vhd:
+    -- 640x480 active pixels, 800x525 total raster, 25 MHz pixel clock.
+    -- The design uses a 100 MHz system clock (4 clocks per VGA pixel).
+    constant SYSTEM_CLOCKS_PER_PIXEL : natural := 4;
+    constant H_BACK_PORCH_PIXELS : natural := 48;
+    constant V_BACK_PORCH_LINES : natural := 33;
+    constant FIRST_PIXEL_SAMPLE_OFFSET : natural :=
+        H_BACK_PORCH_PIXELS * SYSTEM_CLOCKS_PER_PIXEL + 3;
 
     type grid_t is array (0 to GRID_SIZE - 1) of std_logic;
 
-    function reference_live_cells(seed_value : natural) return natural is
+    function reference_grid(seed_value : natural) return grid_t is
         variable previous_grid : grid_t := (others => '0');
+        variable next_grid : grid_t := (others => '0');
         variable state_reg : unsigned(16 downto 0) :=
             to_unsigned(seed_value, 17);
         variable feedback : std_logic;
@@ -60,9 +63,8 @@ architecture test of tb_top_level is
         variable neighbor_y : integer;
         variable neighbor_total : natural;
         variable address : natural;
-        variable live_total : natural := 0;
     begin
-        -- Reproduce the documented 17-bit LFSR initialization stream.
+        -- Reproduce the 17-bit LFSR initialization stream independently.
         for cell in 0 to GRID_SIZE - 1 loop
             if std_logic_vector(state_reg(3 downto 0)) = "0000" then
                 previous_grid(cell) := '1';
@@ -74,7 +76,7 @@ architecture test of tb_top_level is
             state_reg := state_reg(15 downto 0) & feedback;
         end loop;
 
-        -- Independent Conway reference model for the first generation.
+        -- Independent Conway reference model with finite, non-wrapping edges.
         for y in 0 to GRID_HEIGHT - 1 loop
             for x in 0 to GRID_WIDTH - 1 loop
                 neighbor_total := 0;
@@ -97,16 +99,30 @@ architecture test of tb_top_level is
                 address := y * GRID_WIDTH + x;
                 if neighbor_total = 3 or
                    (previous_grid(address) = '1' and neighbor_total = 2) then
-                    live_total := live_total + 1;
+                    next_grid(address) := '1';
+                else
+                    next_grid(address) := '0';
                 end if;
             end loop;
         end loop;
 
+        return next_grid;
+    end function;
+
+    function count_live_cells(cells : grid_t) return natural is
+        variable live_total : natural := 0;
+    begin
+        for address in cells'range loop
+            if cells(address) = '1' then
+                live_total := live_total + 1;
+            end if;
+        end loop;
         return live_total;
     end function;
 
+    constant EXPECTED_GRID : grid_t := reference_grid(TEST_SEED);
     constant EXPECTED_LIVE_CELLS : natural :=
-        reference_live_cells(TEST_SEED);
+        count_live_cells(EXPECTED_GRID);
 
     signal clk : std_logic := '0';
     signal raz : std_logic := '1';
@@ -146,9 +162,11 @@ begin
         );
 
     stimulus : process
-        variable white_clock_samples : natural := 0;
-        variable horizontal_sync_pulses : natural := 0;
-        variable previous_hsync : std_logic := '1';
+        variable logical_x : natural;
+        variable logical_y : natural;
+        variable expected_color : std_logic_vector(11 downto 0);
+        variable checked_pixels : natural := 0;
+        variable white_pixels : natural := 0;
     begin
 
         assert EXPECTED_LIVE_CELLS = 3840
@@ -164,7 +182,7 @@ begin
         raz <= '0';
 
         -- Initialization must complete and the controller must progress
-        -- into the generation-copy phase.
+        -- through the complete generation update.
         wait until led(7) = '1' for 5 ms;
         assert led(7) = '1'
             report "Top level timed out during LFSR grid initialization."
@@ -215,52 +233,93 @@ begin
             report "Initialization-done status was lost."
             severity failure;
 
-        -- Start counting at a VGA frame boundary, after the first complete
-        -- framebuffer update. The design is in WAIT_VGA, so the image is stable.
+        -- Synchronize to the start of vertical back porch. VGA_vs is low
+        -- during the two-line vertical synchronization pulse.
         wait until falling_edge(VGA_vs) for 20 ms;
         assert VGA_vs = '0'
-            report "VGA vertical synchronization did not start a frame."
+            report "VGA vertical synchronization did not start."
             severity failure;
 
-        previous_hsync := VGA_hs;
-        white_clock_samples := 0;
-        horizontal_sync_pulses := 0;
+        wait until rising_edge(VGA_vs) for 100 us;
+        assert VGA_vs = '1'
+            report "VGA vertical synchronization did not end."
+            severity failure;
 
-        for frame_cycle in 1 to FRAME_CLOCKS loop
-            wait until rising_edge(clk);
-            wait for 1 ns;
-
-            if VGA_color = x"FFF" then
-                white_clock_samples := white_clock_samples + 1;
-            elsif VGA_color /= x"000" then
-                assert false
-                    report "Unexpected RGB value on the monochrome VGA output."
-                    severity failure;
-            end if;
-
-            if previous_hsync = '1' and VGA_hs = '0' then
-                horizontal_sync_pulses := horizontal_sync_pulses + 1;
-            end if;
-            previous_hsync := VGA_hs;
+        -- Skip the 33 vertical back-porch lines. Each rising HS edge marks
+        -- the end of one horizontal synchronization pulse.
+        for line_skip in 1 to V_BACK_PORCH_LINES loop
+            wait until rising_edge(VGA_hs) for 40 us;
+            assert VGA_hs'event
+                report "Timed out while locating the first active VGA line."
+                severity failure;
         end loop;
 
-        assert horizontal_sync_pulses >= 520
-            report "VGA horizontal sync did not produce a complete frame."
+        -- Compare the whole 640x480 active raster. The framebuffer is
+        -- 320x240, so each logical cell must appear at physical coordinates
+        -- (2*x,2*y), (2*x+1,2*y), (2*x,2*y+1), (2*x+1,2*y+1).
+        for physical_y in 0 to 479 loop
+
+            -- Center the first sample in pixel 0, accounting for the 48-pixel
+            -- horizontal back porch and the registered VGA output pipeline.
+            for delay_cycle in 1 to FIRST_PIXEL_SAMPLE_OFFSET loop
+                wait until rising_edge(clk);
+            end loop;
+            wait for 1 ns;
+
+            for physical_x in 0 to 639 loop
+                logical_x := physical_x / 2;
+                logical_y := physical_y / 2;
+
+                if EXPECTED_GRID(logical_y * GRID_WIDTH + logical_x) = '1' then
+                    expected_color := x"FFF";
+                else
+                    expected_color := x"000";
+                end if;
+
+                assert VGA_color = expected_color
+                    report "VGA pixel mismatch at physical (" &
+                           integer'image(physical_x) & "," &
+                           integer'image(physical_y) & "), logical cell (" &
+                           integer'image(logical_x) & "," &
+                           integer'image(logical_y) & ")."
+                    severity failure;
+
+                if VGA_color = x"FFF" then
+                    white_pixels := white_pixels + 1;
+                end if;
+                checked_pixels := checked_pixels + 1;
+
+                -- One sample per 25 MHz physical pixel, four 100 MHz clocks.
+                if physical_x < 639 then
+                    for subcycle in 1 to SYSTEM_CLOCKS_PER_PIXEL loop
+                        wait until rising_edge(clk);
+                    end loop;
+                    wait for 1 ns;
+                end if;
+            end loop;
+
+            -- Synchronize each next raster row to the next HS rising edge.
+            if physical_y < 479 then
+                wait until rising_edge(VGA_hs) for 40 us;
+                assert VGA_hs'event
+                    report "Timed out while scanning VGA raster row " &
+                           integer'image(physical_y + 1) & "."
+                    severity failure;
+            end if;
+        end loop;
+
+        assert checked_pixels = 640 * 480
+            report "The test did not inspect all active VGA pixels."
             severity failure;
 
-        assert white_clock_samples =
-               EXPECTED_LIVE_CELLS * SYSTEM_CLOCKS_PER_CELL
-            report "End-to-end VGA population mismatch. Expected " &
-                   integer'image(EXPECTED_LIVE_CELLS) &
-                   " live cells (" &
-                   integer'image(EXPECTED_LIVE_CELLS * SYSTEM_CLOCKS_PER_CELL) &
-                   " white system-clock samples), observed " &
-                   integer'image(white_clock_samples) & "."
+        assert white_pixels = EXPECTED_LIVE_CELLS * 4
+            report "VGA live-pixel population mismatch after coordinate checks."
             severity failure;
 
-        report "tb_top_level: initialization, full generation, framebuffer update " &
-               "and VGA frame verification passed. Live cells=" &
-               integer'image(EXPECTED_LIVE_CELLS) & "."
+        report "tb_top_level: PASS. All " &
+               integer'image(checked_pixels) &
+               " active VGA pixels match the independent Conway reference grid. " &
+               "Logical live cells=" & integer'image(EXPECTED_LIVE_CELLS) & "."
             severity note;
 
         stop;
