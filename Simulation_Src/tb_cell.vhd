@@ -5,10 +5,8 @@ entity tb_conversion_bit_pixel_simple is
 end tb_conversion_bit_pixel_simple;
 
 architecture Behavioral of tb_conversion_bit_pixel_simple is
-
     signal cell_state : STD_LOGIC := '0';
-    signal s_color : STD_LOGIC_VECTOR (2 downto 0);
-
+    signal s_color : STD_LOGIC_VECTOR(2 downto 0);
 begin
 
     uut: entity work.conversion_bit_pixel
@@ -19,23 +17,25 @@ begin
 
     stimulus: process
     begin
-        -- Test dead cell (0 -> black)
         cell_state <= '0';
-        wait for 10 ns;
-        
-        -- Test live cell (1 -> white)
+        wait for 1 ns;
+        assert s_color = "000"
+            report "A dead cell must be rendered black."
+            severity failure;
+
         cell_state <= '1';
-        wait for 10 ns;
-        
-        -- Test dead cell again
+        wait for 1 ns;
+        assert s_color = "111"
+            report "A live cell must be rendered white."
+            severity failure;
+
         cell_state <= '0';
-        wait for 10 ns;
-        
-        -- Test live cell again
-        cell_state <= '1';
-        wait for 10 ns;
-        
-        report "Simulation completed";
+        wait for 1 ns;
+        assert s_color = "000"
+            report "The output must return to black for a dead cell."
+            severity failure;
+
+        report "conversion_bit_pixel: all checks passed." severity note;
         wait;
     end process;
 
