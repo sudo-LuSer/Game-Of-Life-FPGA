@@ -149,7 +149,6 @@ begin
         variable white_clock_samples : natural := 0;
         variable horizontal_sync_pulses : natural := 0;
         variable previous_hsync : std_logic := '1';
-        variable frame_cycle : natural;
     begin
 
         assert EXPECTED_LIVE_CELLS = 3840
