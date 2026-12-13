@@ -281,7 +281,9 @@ begin
                            integer'image(physical_x) & "," &
                            integer'image(physical_y) & "), logical cell (" &
                            integer'image(logical_x) & "," &
-                           integer'image(logical_y) & ")."
+                           integer'image(logical_y) & "), expected RGB=" &
+                           to_hstring(expected_color) & ", observed RGB=" &
+                           to_hstring(VGA_color) & "."
                     severity failure;
 
                 if VGA_color = x"FFF" then
