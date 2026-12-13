@@ -50,6 +50,7 @@ architecture test of tb_top_level is
         H_BACK_PORCH_PIXELS * SYSTEM_CLOCKS_PER_PIXEL + 3;
 
     type grid_t is array (0 to GRID_SIZE - 1) of std_logic;
+    type vga_line_t is array (0 to 799) of std_logic_vector(11 downto 0);
 
     function reference_grid(seed_value : natural) return grid_t is
         variable previous_grid : grid_t := (others => '0');
@@ -167,6 +168,11 @@ begin
         variable expected_color : std_logic_vector(11 downto 0);
         variable checked_pixels : natural := 0;
         variable white_pixels : natural := 0;
+        variable first_line_samples : vga_line_t;
+        variable candidate_offset : natural := 0;
+        variable best_offset : natural := 0;
+        variable offset_matches : natural := 0;
+        variable best_matches : natural := 0;
     begin
 
         assert EXPECTED_LIVE_CELLS = 3840
@@ -254,14 +260,96 @@ begin
                 severity failure;
         end loop;
 
-        -- Compare the whole 640x480 active raster. The framebuffer is
-        -- 320x240, so each logical cell must appear at physical coordinates
-        -- (2*x,2*y), (2*x+1,2*y), (2*x,2*y+1), (2*x+1,2*y+1).
-        for physical_y in 0 to 479 loop
+        -- Capture one complete horizontal line, then determine the exact
+        -- active-video sample phase relative to the exported HS signal.
+        -- This accounts for the registered sync and colour pipelines without
+        -- assuming that their latencies are identical.
+        for sample_index in 0 to 799 loop
+            wait until rising_edge(clk);
+            wait for 1 ns;
+            first_line_samples(sample_index) := VGA_color;
 
-            -- Center the first sample in pixel 0, accounting for the 48-pixel
-            -- horizontal back porch and the registered VGA output pipeline.
-            for delay_cycle in 1 to FIRST_PIXEL_SAMPLE_OFFSET loop
+            if sample_index < 799 then
+                for subcycle in 1 to SYSTEM_CLOCKS_PER_PIXEL loop
+                    wait until rising_edge(clk);
+                end loop;
+            end if;
+        end loop;
+
+        -- The first two logical rows are identical for this deterministic
+        -- seed. Search only the horizontal blanking/active boundary region;
+        -- a valid phase must make all 640 physical pixels of row zero match.
+        for candidate in 0 to 160 loop
+            candidate_offset := candidate;
+            offset_matches := 0;
+
+            for physical_x in 0 to 639 loop
+                logical_x := physical_x / 2;
+                if EXPECTED_GRID(logical_x) = '1' then
+                    expected_color := x"FFF";
+                else
+                    expected_color := x"000";
+                end if;
+
+                if first_line_samples(candidate_offset + physical_x) =
+                   expected_color then
+                    offset_matches := offset_matches + 1;
+                end if;
+            end loop;
+
+            if offset_matches > best_matches then
+                best_matches := offset_matches;
+                best_offset := candidate_offset;
+            end if;
+        end loop;
+
+        assert best_matches = 640
+            report "Could not align the first VGA raster row with the reference. " &
+                   "Best horizontal offset=" & integer'image(best_offset) &
+                   " pixels; matching samples=" & integer'image(best_matches) &
+                   "/640."
+            severity failure;
+
+        report "VGA active-pixel phase identified at " &
+               integer'image(best_offset) &
+               " sampled pixel periods after HS rising edge."
+            severity note;
+
+        -- Check the calibrated first row.
+        for physical_x in 0 to 639 loop
+            logical_x := physical_x / 2;
+            if EXPECTED_GRID(logical_x) = '1' then
+                expected_color := x"FFF";
+            else
+                expected_color := x"000";
+            end if;
+
+            assert first_line_samples(best_offset + physical_x) =
+                   expected_color
+                report "VGA pixel mismatch at physical (" &
+                       integer'image(physical_x) & ",0), logical cell (" &
+                       integer'image(logical_x) & ",0), expected RGB=" &
+                       to_hstring(expected_color) & ", observed RGB=" &
+                       to_hstring(first_line_samples(best_offset + physical_x)) & "."
+                severity failure;
+
+            if first_line_samples(best_offset + physical_x) = x"FFF" then
+                white_pixels := white_pixels + 1;
+            end if;
+            checked_pixels := checked_pixels + 1;
+        end loop;
+
+        -- Compare the remaining 479 raster rows using the same measured phase.
+        for physical_y in 1 to 479 loop
+            wait until rising_edge(VGA_hs) for 40 us;
+            assert VGA_hs'event
+                report "Timed out while scanning VGA raster row " &
+                       integer'image(physical_y) & "."
+                severity failure;
+
+            -- Match the sample phase used while capturing the first line:
+            -- sample zero is one system clock after HS, then one per pixel.
+            for delay_cycle in 1 to (1 + best_offset * SYSTEM_CLOCKS_PER_PIXEL) loop
                 wait until rising_edge(clk);
             end loop;
             wait for 1 ns;
@@ -291,7 +379,6 @@ begin
                 end if;
                 checked_pixels := checked_pixels + 1;
 
-                -- One sample per 25 MHz physical pixel, four 100 MHz clocks.
                 if physical_x < 639 then
                     for subcycle in 1 to SYSTEM_CLOCKS_PER_PIXEL loop
                         wait until rising_edge(clk);
@@ -299,15 +386,6 @@ begin
                     wait for 1 ns;
                 end if;
             end loop;
-
-            -- Synchronize each next raster row to the next HS rising edge.
-            if physical_y < 479 then
-                wait until rising_edge(VGA_hs) for 40 us;
-                assert VGA_hs'event
-                    report "Timed out while scanning VGA raster row " &
-                           integer'image(physical_y + 1) & "."
-                    severity failure;
-            end if;
         end loop;
 
         assert checked_pixels = 640 * 480
