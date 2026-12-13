@@ -1,6 +1,6 @@
 ----------------------------------------------------------------------------------
 -- Company: 
--- Engineer: 
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
 -- 
 -- Create Date: 11/08/2025 06:15:21 AM
 -- Design Name: 
@@ -24,6 +24,11 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 
 entity affichage_vga is
+  generic (
+      -- A non-zero value selects a deterministic LFSR seed for verification.
+      -- The default (0) preserves the board's free-running seed counter.
+      INIT_SEED_OVERRIDE : integer range 0 to 131071 := 0
+  );
   Port ( 
         clk          : in STD_LOGIC;
         raz          : in STD_LOGIC;
@@ -256,6 +261,7 @@ signal initialization_done : std_logic;
 signal lfsr_counter : std_logic_vector(16 downto 0);
 signal update_flag : std_logic;
 signal seed : STD_LOGIC_VECTOR (16 downto 0);
+signal seed_for_lfsr : STD_LOGIC_VECTOR (16 downto 0);
 
 signal init_write : std_logic;
 signal init_address : std_logic_vector(16 downto 0); 
@@ -273,6 +279,12 @@ signal ce_game_edit : STD_LOGIC;
 
 signal pixel_xx : STD_LOGIC_VECTOR(8 downto 0);
 signal pixel_yy : STD_LOGIC_VECTOR(7 downto 0);
+ 
+-- The game RAM has a registered read output. Delay the framebuffer write
+-- coordinates by one cycle so that pixel_x/y and cell_state describe the
+-- same cell when the VGA controller captures data_in.
+signal vga_write_x : std_logic_vector(8 downto 0) := (others => '0');
+signal vga_write_y : std_logic_vector(7 downto 0) := (others => '0');
 signal x_neighbor : STD_LOGIC_VECTOR (8 downto 0); 
 signal y_neighbor : STD_LOGIC_VECTOR (7 downto 0);
 
@@ -325,6 +337,25 @@ signal read_request_neighbor : std_logic;
 
 begin
 
+-- Align synchronous game-RAM read data with the VGA framebuffer coordinates.
+process(clk)
+begin
+    if rising_edge(clk) then
+        if raz = '1' then
+            vga_write_x <= (others => '0');
+            vga_write_y <= (others => '0');
+        else
+            vga_write_x <= s_x;
+            vga_write_y <= s_y;
+        end if;
+    end if;
+end process;
+
+-- Keep normal hardware behaviour by default, while allowing an exact,
+-- reproducible initial state in the end-to-end simulation.
+seed_for_lfsr <= std_logic_vector(to_unsigned(INIT_SEED_OVERRIDE, 17))
+                 when INIT_SEED_OVERRIDE /= 0 else seed;
+
 Compteur : address_counter port map(
     clk => clk,
     raz => raz,
@@ -345,7 +376,7 @@ G_Freq : Gest_Freq port map(
 lfsr_vga : LFSR port map(
     clk => clk, 
     raz => raz, 
-    seed => seed, 
+    seed => seed_for_lfsr, 
     lfsr_res => lfsr_reg, 
     lfsr_counter => lfsr_counter, 
     initialization_done => initialization_done 
@@ -522,8 +553,8 @@ vga : entity work.VGA_bitmap_320x240
          VGA_hs => VGA_hs,
          VGA_vs => VGA_vs,
          VGA_color => s_VGA_color,
-         pixel_x => s_x,
-         pixel_y => s_y,
+         pixel_x => vga_write_x,
+         pixel_y => vga_write_y,
          data_in => s_color,
          data_write => s_write,
          data_read => '0',

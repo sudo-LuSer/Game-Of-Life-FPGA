@@ -1,0 +1,107 @@
+name: VHDL CI
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vhdl-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulation:
+    name: GHDL analysis and simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install GHDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ghdl
+          ghdl --version
+
+      - name: Analyze RTL sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ghdl
+          cd build/ghdl
+
+          # Compile dependencies before the top-level design.
+          for source in \
+            Copy.vhd \
+            FSM.vhd \
+            Gest_Freq.vhd \
+            LFSR.vhd \
+            RAM_copy.vhd \
+            Ram.vhd \
+            Reg_Button.vhd \
+            address_counter.vhd \
+            compteur_Seed.vhd \
+            compteur_game.vhd \
+            conversion_bit_pixel.vhd \
+            game_edit.vhd \
+            lfsr_init.vhd \
+            neighbor_count.vhd \
+            verif_cellule.vhd \
+            vga_bitmap_320x240.vhd \
+            affichage_vga.vhd
+          do
+            echo "::group::Analyze Sources/${source}"
+            ghdl -a --std=08 "../../Sources/${source}"
+            echo "::endgroup::"
+          done
+
+      - name: Analyze testbenches
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/ghdl
+          for testbench in \
+            tb_cell.vhd \
+            tb_verif_cellule.vhd \
+            tb_game_edit.vhd \
+            tb_neighbor_count.vhd \
+            tb_top_level.vhd
+          do
+            echo "::group::Analyze Simulation_Src/${testbench}"
+            ghdl -a --std=08 "../../Simulation_Src/${testbench}"
+            echo "::endgroup::"
+          done
+
+      - name: Run self-checking simulations
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/ghdl
+
+          run_test() {
+            local testbench="$1"
+            local stop_time="${2:-20us}"
+            echo "::group::${testbench}"
+            ghdl -e --std=08 "${testbench}"
+            ghdl -r --std=08 "${testbench}" \
+              --assert-level=error \
+              --stop-time="${stop_time}"
+            echo "::endgroup::"
+          }
+
+          run_test tb_verif_cellule
+          run_test tb_game_edit
+          run_test tb_neighbor_count
+          run_test tb_conversion_bit_pixel_simple
+          run_test tb_top_level 60ms
