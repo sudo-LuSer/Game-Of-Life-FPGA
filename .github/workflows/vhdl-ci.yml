@@ -75,7 +75,7 @@ jobs:
             tb_cell.vhd \
             tb_verif_cellule.vhd \
             tb_game_edit.vhd \
-            tb_neighbor_count.vhd \\
+            tb_neighbor_count.vhd \
             tb_top_level.vhd
           do
             echo "::group::Analyze Simulation_Src/${testbench}"
@@ -91,11 +91,12 @@ jobs:
 
           run_test() {
             local testbench="$1"
+            local stop_time="${2:-20us}"
             echo "::group::${testbench}"
             ghdl -e --std=08 "${testbench}"
             ghdl -r --std=08 "${testbench}" \
               --assert-level=error \
-              --stop-time=20us
+              --stop-time="${stop_time}"
             echo "::endgroup::"
           }
 
