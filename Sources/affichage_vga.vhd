@@ -279,6 +279,12 @@ signal ce_game_edit : STD_LOGIC;
 
 signal pixel_xx : STD_LOGIC_VECTOR(8 downto 0);
 signal pixel_yy : STD_LOGIC_VECTOR(7 downto 0);
+ 
+-- The game RAM has a registered read output. Delay the framebuffer write
+-- coordinates by one cycle so that pixel_x/y and cell_state describe the
+-- same cell when the VGA controller captures data_in.
+signal vga_write_x : std_logic_vector(8 downto 0) := (others => '0');
+signal vga_write_y : std_logic_vector(7 downto 0) := (others => '0');
 signal x_neighbor : STD_LOGIC_VECTOR (8 downto 0); 
 signal y_neighbor : STD_LOGIC_VECTOR (7 downto 0);
 
@@ -330,6 +336,20 @@ signal data_valid_neighbor : std_logic;
 signal read_request_neighbor : std_logic;
 
 begin
+
+-- Align synchronous game-RAM read data with the VGA framebuffer coordinates.
+process(clk)
+begin
+    if rising_edge(clk) then
+        if raz = '1' then
+            vga_write_x <= (others => '0');
+            vga_write_y <= (others => '0');
+        else
+            vga_write_x <= s_x;
+            vga_write_y <= s_y;
+        end if;
+    end if;
+end process;
 
 -- Keep normal hardware behaviour by default, while allowing an exact,
 -- reproducible initial state in the end-to-end simulation.
@@ -533,8 +553,8 @@ vga : entity work.VGA_bitmap_320x240
          VGA_hs => VGA_hs,
          VGA_vs => VGA_vs,
          VGA_color => s_VGA_color,
-         pixel_x => s_x,
-         pixel_y => s_y,
+         pixel_x => vga_write_x,
+         pixel_y => vga_write_y,
          data_in => s_color,
          data_write => s_write,
          data_read => '0',
