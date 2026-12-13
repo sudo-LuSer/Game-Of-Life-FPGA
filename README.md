@@ -82,6 +82,7 @@ The explicit read, evaluate, and write stages are important: the reference grid 
     ├── tb_verif_cellule.vhd       # Self-checking Conway rule test
     ├── tb_game_edit.vhd           # Cursor bounds and cell-toggle test
     ├── tb_neighbor_count.vhd      # Synchronous RAM neighbour-count verification
+    └── tb_top_level.vhd           # Full initialization-to-VGA integration test
     ├── tb_cmptr_addr.vhd
     ├── tb_fsm.vhd
     └── tb_top_level.vhd
@@ -119,7 +120,7 @@ The source files are provided as VHDL rather than as a preconfigured FPGA projec
 
 ### Focused functional test
 
-The dedicated `tb_neighbor_count.vhd` is a self-checking verification environment for the critical neighbour scanner. It tests all eight offsets independently, every count from zero to eight, synchronous RAM read latency, the four corners, four edges, fixed (non-toroidal) boundaries, invalid centre coordinates, the one-cycle completion pulse, and CE-abort recovery. The `tb_verif_cellule.vhd` testbench checks all nine possible neighbour counts for both a dead and a live cell:
+The `tb_top_level.vhd` testbench instantiates the actual `affichage_vga` top level with a deterministic LFSR seed. It independently computes the expected first-generation population, waits for initialization, the full grid update and VGA framebuffer transfer, then counts white samples over a complete VGA frame and compares them with the reference result. The dedicated `tb_neighbor_count.vhd` is a self-checking verification environment for the critical neighbour scanner. It tests all eight offsets independently, every count from zero to eight, synchronous RAM read latency, the four corners, four edges, fixed (non-toroidal) boundaries, invalid centre coordinates, the one-cycle completion pulse, and CE-abort recovery. The `tb_verif_cellule.vhd` testbench checks all nine possible neighbour counts for both a dead and a live cell:
 
 - A dead cell becomes alive with exactly three live neighbours.
 - A live cell remains alive with two or three live neighbours.

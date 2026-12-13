@@ -1,6 +1,6 @@
 ----------------------------------------------------------------------------------
 -- Company: 
--- Engineer: 
+-- Engineer: Nasr-allah Hitar & Alexandre Bromet
 -- 
 -- Create Date: 11/08/2025 06:15:21 AM
 -- Design Name: 
@@ -24,6 +24,11 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 
 entity affichage_vga is
+  generic (
+      -- A non-zero value selects a deterministic LFSR seed for verification.
+      -- The default (0) preserves the board's free-running seed counter.
+      INIT_SEED_OVERRIDE : integer range 0 to 131071 := 0
+  );
   Port ( 
         clk          : in STD_LOGIC;
         raz          : in STD_LOGIC;
@@ -256,6 +261,7 @@ signal initialization_done : std_logic;
 signal lfsr_counter : std_logic_vector(16 downto 0);
 signal update_flag : std_logic;
 signal seed : STD_LOGIC_VECTOR (16 downto 0);
+signal seed_for_lfsr : STD_LOGIC_VECTOR (16 downto 0);
 
 signal init_write : std_logic;
 signal init_address : std_logic_vector(16 downto 0); 
@@ -325,6 +331,11 @@ signal read_request_neighbor : std_logic;
 
 begin
 
+-- Keep normal hardware behaviour by default, while allowing an exact,
+-- reproducible initial state in the end-to-end simulation.
+seed_for_lfsr <= std_logic_vector(to_unsigned(INIT_SEED_OVERRIDE, 17))
+                 when INIT_SEED_OVERRIDE /= 0 else seed;
+
 Compteur : address_counter port map(
     clk => clk,
     raz => raz,
@@ -345,7 +356,7 @@ G_Freq : Gest_Freq port map(
 lfsr_vga : LFSR port map(
     clk => clk, 
     raz => raz, 
-    seed => seed, 
+    seed => seed_for_lfsr, 
     lfsr_res => lfsr_reg, 
     lfsr_counter => lfsr_counter, 
     initialization_done => initialization_done 
